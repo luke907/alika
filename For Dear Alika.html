@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>For Dear Alika</title>
+<style>
+:root{--bg:#eed3df;--ink:#b0436f;--pill:rgba(255,255,255,.75)}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+canvas{display:block;touch-action:none}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 18px);padding:8px 16px;border-radius:20px;background:var(--pill);color:var(--ink);font:500 14px -apple-system,Helvetica,Arial,sans-serif;pointer-events:none;transition:opacity 1s}
+</style>
+</head>
+<body>
+<div id="hint">Drag to rotate · pinch to zoom 🌸</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const BG = 0xeed3df;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 14, 32);
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// lights
+scene.add(new THREE.HemisphereLight(0xfff1e6, 0xd9a9bd, 0.5));
+const sun = new THREE.DirectionalLight(0xffe0bf, 0.8); sun.position.set(5, 9, 6); scene.add(sun);
+const rim = new THREE.DirectionalLight(0xffc9de, 0.2); rim.position.set(-6, 4, -5); scene.add(rim);
+
+// ground
+const ground = new THREE.Mesh(new THREE.CircleGeometry(30, 64), new THREE.MeshPhongMaterial({color:0xe6c5d3}));
+ground.rotation.x = -Math.PI/2; scene.add(ground);
+const platform = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.5, 0.1, 64), new THREE.MeshPhongMaterial({color:0xf0dbe4, shininess:40}));
+platform.position.y = 0.05; scene.add(platform);
+
+// car
+const car = new THREE.Group();
+const pink = new THREE.MeshPhongMaterial({color:0xf7a8c8, shininess:120, specular:0xffffff});
+const glassM = new THREE.MeshPhongMaterial({color:0x6b5a70, shininess:150, specular:0xffffff});
+const dark = new THREE.MeshPhongMaterial({color:0xd98fb0});
+const chrome = new THREE.MeshPhongMaterial({color:0xffffff, shininess:200});
+
+const s = new THREE.Shape();
+s.moveTo(-2.2, 0.35);
+s.lineTo(2.0, 0.35);
+s.quadraticCurveTo(2.32, 0.38, 2.32, 0.55);
+s.quadraticCurveTo(2.32, 0.74, 1.95, 0.82);
+s.bezierCurveTo(1.5, 0.92, 1.1, 0.98, 0.7, 0.98);
+s.lineTo(-0.9, 0.98);
+s.bezierCurveTo(-1.5, 0.98, -2.0, 0.92, -2.15, 0.85);
+s.quadraticCurveTo(-2.27, 0.78, -2.27, 0.6);
+s.quadraticCurveTo(-2.27, 0.4, -2.2, 0.35);
+const body = new THREE.Mesh(new THREE.ExtrudeGeometry(s, {depth:1.5, bevelEnabled:true, bevelThickness:.15, bevelSize:.12, bevelSegments:6, curveSegments:24}), pink);
+body.position.z = -0.75; car.add(body);
+
+// 911 fastback greenhouse: glass up front, body-coloured roof sweeping down to the tail
+const roofPts = new THREE.SplineCurve([[0.95,1.08],[0.55,1.38],[0.1,1.52],[-0.45,1.5],[-1.1,1.35],[-1.7,1.1],[-2.15,0.88]].map(p => new THREE.Vector2(p[0], p[1]))).getPoints(70);
+const front = roofPts.filter(p => p.x >= -1.05);
+const ext = {depth:1.14, bevelEnabled:true, bevelThickness:.04, bevelSize:.04, bevelSegments:3, curveSegments:8};
+const gs = new THREE.Shape(); gs.moveTo(0.95, 1.0);
+front.forEach(p => gs.lineTo(p.x, p.x > 0.25 ? p.y : p.y - 0.07));
+gs.lineTo(-1.05, 1.0); gs.lineTo(0.95, 1.0);
+const glass = new THREE.Mesh(new THREE.ExtrudeGeometry(gs, ext), glassM);
+glass.position.z = -0.57; car.add(glass);
+const rf = roofPts.filter(p => p.x <= 0.25), rfFront = front.filter(p => p.x <= 0.25);
+const rs = new THREE.Shape(); rs.moveTo(rf[0].x, rf[0].y);
+rf.forEach(p => rs.lineTo(p.x, p.y));
+rs.lineTo(-2.15, 0.8); rs.lineTo(-1.05, 0.9);
+for (let i = rfFront.length - 1; i >= 0; i--) rs.lineTo(rfFront[i].x, rfFront[i].y - 0.07);
+const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(rs, ext), pink);
+roof.position.z = -0.57; car.add(roof);
+
+// wheels
+const tyreG = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 32);
+const rimG = new THREE.CylinderGeometry(0.26, 0.26, 0.32, 24);
+const tyreM = new THREE.MeshPhongMaterial({color:0x4a4048});
+[[1.35, 0.97],[1.35, -0.97],[-1.4, 0.97],[-1.4, -0.97]].forEach(([x, z]) => {
+  const w = new THREE.Group();
+  w.add(new THREE.Mesh(tyreG, tyreM), new THREE.Mesh(rimG, chrome));
+  w.rotation.x = Math.PI/2; w.position.set(x, 0.4, z); car.add(w);
+  const arch = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), dark);
+  arch.position.set(x, 0.42, z > 0 ? 0.915 : -0.915);
+  if (z < 0) arch.rotation.y = Math.PI;
+  car.add(arch);
+});
+
+// lights, mirrors, details
+const lampM = new THREE.MeshPhongMaterial({color:0xffffff, emissive:0xfff0b0, shininess:200});
+[0.55, -0.55].forEach(z => {
+  const hump = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14), pink);
+  hump.scale.set(0.5, 0.2, 0.28); hump.position.set(1.95, 0.9, z*1.12); car.add(hump);
+  const h = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 16), lampM);
+  h.scale.set(0.7, 1, 1); h.position.set(2.1, 1.02, z*1.12); car.add(h);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.015, 8, 24), chrome);
+  ring.rotation.y = Math.PI/2; ring.position.set(2.17, 1.02, z*1.12); car.add(ring);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.03, 0.02), chrome);
+  handle.position.set(-0.15, 1.0, z*1.7); car.add(handle);
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), pink);
+  m.scale.set(1, .7, 1.2); m.position.set(0.8, 1.15, z*1.75); car.add(m);
+});
+const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.1, 1.5), new THREE.MeshPhongMaterial({color:0xff6f9f, emissive:0xff4d85, emissiveIntensity:.5}));
+tail.position.set(-2.46, 0.78, 0); car.add(tail);
+const bump = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.2), chrome);
+bump.position.set(2.43, 0.5, 0); car.add(bump);
+// ducktail spoiler + rear engine grille
+const duck = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.05, 1.5), pink);
+duck.position.set(-2.22, 0.93, 0); duck.rotation.z = 0.2; car.add(duck);
+const grille = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 1.0), glassM);
+grille.position.set(-2.4, 0.58, 0); car.add(grille);
+car.position.y = 0.1; scene.add(car);
+
+// sign
+function signTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 400;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff3f7'; x.fillRect(0, 0, 1024, 400);
+  x.strokeStyle = '#f4a6c4'; x.lineWidth = 16; x.strokeRect(20, 20, 984, 360);
+  x.strokeStyle = '#ffd3e3'; x.lineWidth = 5; x.strokeRect(44, 44, 936, 312);
+  x.fillStyle = '#c24f7e'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const fam = '"Snell Roundhand","Brush Script MT","Apple Chancery",cursive,serif';
+  let size = 190;
+  x.font = 'italic 600 ' + size + 'px ' + fam;
+  while (x.measureText('For Dear Alika').width > 800 && size > 40) { size -= 4; x.font = 'italic 600 ' + size + 'px ' + fam; }
+  x.fillText('For Dear Alika', 512, 205);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+}
+const sign = new THREE.Group();
+const woodM = new THREE.MeshPhongMaterial({color:0xf3c6d6});
+const plain = new THREE.MeshPhongMaterial({color:0xffe6ef});
+const board = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.0, 0.12),
+  [plain, plain, plain, plain, new THREE.MeshBasicMaterial({map:signTexture(), color:0xd8d8d8}), plain]);
+board.position.y = 1.5;
+sign.add(board);
+[-1, 1].forEach(sx => {
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.6, 12), woodM);
+  p.position.set(sx*0.9, 0.8, -0.02); sign.add(p);
+});
+sign.position.set(-2.6, 0, 3.6); sign.rotation.y = 0.45; scene.add(sign);
+
+// flowers
+const palette = [0xffc2d9, 0xffb3cc, 0xffd1e3, 0xf8a5c2, 0xffe0ec, 0xf4b8d6, 0xffcfe0];
+const petalG = new THREE.SphereGeometry(1, 12, 8);
+const stemM = new THREE.MeshPhongMaterial({color:0xb9e3c6});
+const stemG = new THREE.CylinderGeometry(0.02, 0.025, 1, 6);
+const centerM = new THREE.MeshPhongMaterial({color:0xfff0a8});
+const centerG = new THREE.SphereGeometry(0.07, 12, 10);
+const leafG = new THREE.SphereGeometry(1, 10, 6);
+const petalMats = palette.map(c => new THREE.MeshPhongMaterial({color:c, shininess:30}));
+
+function flower(h, size, mat) {
+  const f = new THREE.Group();
+  const st = new THREE.Mesh(stemG, stemM); st.scale.y = h; st.position.y = h/2; f.add(st);
+  const leaf = new THREE.Mesh(leafG, stemM); leaf.scale.set(0.14, 0.015, 0.06);
+  leaf.position.set(0.1, h*0.4, 0); leaf.rotation.z = 0.5; f.add(leaf);
+  const head = new THREE.Group(); head.position.y = h;
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    const a = i/n * Math.PI*2;
+    const p = new THREE.Mesh(petalG, mat);
+    p.scale.set(0.13*size, 0.03*size, 0.07*size);
+    p.position.set(Math.cos(a)*0.13*size, 0, Math.sin(a)*0.13*size);
+    p.rotation.y = -a; head.add(p);
+  }
+  const ctr = new THREE.Mesh(centerG, centerM); ctr.scale.setScalar(size); ctr.position.y = 0.02; head.add(ctr);
+  head.rotation.set((Math.random()-.5)*0.5, 0, (Math.random()-.5)*0.5);
+  f.add(head); return f;
+}
+for (let i = 0; i < 90; i++) {
+  const ang = Math.random() * Math.PI * 2;
+  const r = 3.9 + Math.pow(Math.random(), 0.8) * 9;
+  const x = Math.cos(ang)*r, z = Math.sin(ang)*r;
+  if (Math.hypot(x - sign.position.x, z - sign.position.z) < 1.8) continue;
+  const f = flower(0.35 + Math.random()*0.6, 1.2 + Math.random()*1.2, petalMats[i % petalMats.length]);
+  f.position.set(x, 0, z); f.rotation.y = Math.random()*6; scene.add(f);
+}
+
+// orbit controls (touch + mouse)
+let theta = 0.55, phi = 1.2, radius = 10, auto = true;
+const target = new THREE.Vector3(0, 0.9, 0);
+const ptrs = new Map(); let pinch = 0;
+const el = renderer.domElement;
+el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, e); auto = false; hint(); });
+el.addEventListener('pointerup', e => { ptrs.delete(e.pointerId); pinch = 0; });
+el.addEventListener('pointercancel', e => { ptrs.delete(e.pointerId); pinch = 0; });
+el.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  const prev = ptrs.get(e.pointerId);
+  if (ptrs.size === 1) {
+    theta -= (e.clientX - prev.clientX) * 0.008;
+    phi = Math.min(1.5, Math.max(0.35, phi - (e.clientY - prev.clientY) * 0.006));
+  }
+  ptrs.set(e.pointerId, e);
+  if (ptrs.size === 2) {
+    const [a, b] = [...ptrs.values()];
+    const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    if (pinch) radius = Math.min(18, Math.max(4.5, radius * pinch / d));
+    pinch = d;
+  }
+});
+el.addEventListener('wheel', e => { e.preventDefault(); radius = Math.min(18, Math.max(4.5, radius + e.deltaY * 0.01)); }, {passive:false});
+function hint() { document.getElementById('hint').style.opacity = 0; }
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+(function loop() {
+  requestAnimationFrame(loop);
+  if (auto) theta += 0.003;
+  const r = radius * (innerWidth < innerHeight ? 1.35 : 1);
+  camera.position.set(
+    target.x + r * Math.sin(phi) * Math.sin(theta),
+    target.y + r * Math.cos(phi),
+    target.z + r * Math.sin(phi) * Math.cos(theta));
+  camera.lookAt(target);
+  renderer.render(scene, camera);
+})();
+</script>
+</body>
+</html>
