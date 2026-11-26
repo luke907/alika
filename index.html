@@ -96,6 +96,17 @@ const lampM = new THREE.MeshPhongMaterial({color:0xffffff, emissive:0xfff0b0, sh
   h.scale.set(0.7, 1, 1); h.position.set(2.1, 1.02, z*1.12); car.add(h);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.015, 8, 24), chrome);
   ring.rotation.y = Math.PI/2; ring.position.set(2.17, 1.02, z*1.12); car.add(ring);
+  // eyelashes fanning over the top of each headlight
+  const lashM = new THREE.MeshPhongMaterial({color:0x3a2a35, shininess:60});
+  const lashG = new THREE.CylinderGeometry(0.008, 0.017, 0.15, 6);
+  for (let k = 0; k < 5; k++) {
+    const a = -0.95 + k * 0.475;
+    const lash = new THREE.Mesh(lashG, lashM);
+    lash.position.set(2.14, 1.02 + Math.cos(a) * 0.25, z*1.12 + Math.sin(a) * 0.25);
+    lash.rotation.x = a;
+    lash.rotation.z = 0.35;
+    car.add(lash);
+  }
   const handle = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.03, 0.02), chrome);
   handle.position.set(-0.15, 1.0, z*1.7); car.add(handle);
   const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 16, 12), pink);
